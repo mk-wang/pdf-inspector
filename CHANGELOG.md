@@ -12,7 +12,7 @@ version and date. Earlier releases are described in their
 ### Changed
 
 - Pin the native and WebAssembly `lopdf` dependency to fork commit
-  `10afc64a2792cb6194d5507c36991bccb43c7bed`.
+  `a5c1a6e7bab5ce3ea65590120306764539bd7200`.
 - Embed built-in CMaps on every target. The `builtin_cmaps` feature remains
   accepted by existing SDK build configurations.
 - Preserve configured decompression limits in upstream font, CMap, and

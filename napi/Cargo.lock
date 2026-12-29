@@ -763,7 +763,7 @@ checksum = "7b5ef0006ac9ab233c38522f5ae99cae3625151de8f706cacee1cba4b8e2832a"
 dependencies = [
  "cfg-if",
  "core_detect",
- "multiversion 0.9.0",
+ "multiversion",
  "multiversion_no_op",
  "rustversion",
  "scopeguard",
@@ -1449,7 +1449,7 @@ dependencies = [
 [[package]]
 name = "lopdf"
 version = "0.45.0"
-source = "git+https://github.com/mk-wang/lopdf.git?rev=10afc64a2792cb6194d5507c36991bccb43c7bed#10afc64a2792cb6194d5507c36991bccb43c7bed"
+source = "git+https://github.com/mk-wang/lopdf.git?rev=a5c1a6e7bab5ce3ea65590120306764539bd7200#a5c1a6e7bab5ce3ea65590120306764539bd7200"
 dependencies = [
  "aes",
  "bitflags 2.13.2",
@@ -1465,7 +1465,6 @@ dependencies = [
  "md-5",
  "nom 8.0.0",
  "parking_lot",
- "rand 0.10.2",
  "rangemap",
  "rayon",
  "sha2",
@@ -1590,17 +1589,8 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7edb7f0ff51249dfda9ab96b5823695e15a052dc15074c9dbf3d118afaf2c201"
 dependencies = [
- "multiversion-macros 0.8.0",
+ "multiversion-macros",
  "target-features",
-]
-
-[[package]]
-name = "multiversion"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4ca4bea16ffc3f443cf7d866912118196bfef4c6a1556ca00f9f9b00bb43f7c"
-dependencies = [
- "multiversion-macros 0.9.0",
 ]
 
 [[package]]
@@ -1613,18 +1603,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "target-features",
-]
-
-[[package]]
-name = "multiversion-macros"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d416831a7317ef4b08bee00b69cbbb9c8763da7959a7026244d6266869f9c83"
-dependencies = [
- "proc-macro2",
- "quote",
- "rustversion",
- "syn 3.0.5",
 ]
 
 [[package]]
@@ -1895,7 +1873,7 @@ dependencies = [
  "image",
  "imageproc",
  "itertools 0.15.0",
- "multiversion 0.8.0",
+ "multiversion",
  "nalgebra",
  "ndarray",
  "oar-ocr-derive",
