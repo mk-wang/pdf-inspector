@@ -1040,6 +1040,7 @@ fn ocr_tokens_to_items(
             render_mode: None,
             is_underline: false,
             is_strikeout: false,
+            layout_strikeout: false,
             item_type: crate::types::ItemType::Text,
             mcid: None,
             font_tag: String::new(),

@@ -131,7 +131,7 @@ pub(crate) fn get_page_xobjects(
 }
 
 /// Get XObjects from a Form XObject's Resources
-fn get_form_xobjects(
+pub(crate) fn get_form_xobjects(
     doc: &Document,
     form_dict: &lopdf::Dictionary,
 ) -> HashMap<String, XObjectType> {
@@ -155,7 +155,7 @@ fn get_form_xobjects(
 }
 
 /// Collect XObject entries from a Resources dictionary
-fn collect_xobjects_from_dict(
+pub(crate) fn collect_xobjects_from_dict(
     doc: &Document,
     resources: &lopdf::Dictionary,
     xobject_types: &mut HashMap<String, XObjectType>,
@@ -712,6 +712,7 @@ fn extract_form_xobject_text_inner(
                                     render_mode: None,
                                     is_underline: false,
                                     is_strikeout: false,
+                                    layout_strikeout: false,
                                     rotation: 0.0,
                                     advance_known: true,
                                     item_type: ItemType::Image,
@@ -1045,6 +1046,7 @@ fn extract_form_xobject_text_inner(
                                 render_mode: Some(paint.render_mode),
                                 is_underline: false,
                                 is_strikeout: false,
+                                layout_strikeout: false,
                                 rotation: geometry.rotation,
                                 advance_known: geometry.advance_known,
                                 item_type: ItemType::Text,
@@ -1226,7 +1228,7 @@ fn extract_form_xobject_text_inner(
                                     continue;
                                 }
                                 Object::Real(n) => {
-                                    let n_val = *n;
+                                    let n_val = *n as f32;
                                     let displacement = -n_val / 1000.0 * current_font_size;
                                     // The offset as the thresholds judge it:
                                     // itself, or on a return from a sign placed
@@ -1544,6 +1546,7 @@ fn extract_form_xobject_text_inner(
                                     render_mode: Some(paint.render_mode),
                                     is_underline: false,
                                     is_strikeout: false,
+                                    layout_strikeout: false,
                                     rotation: geometry.rotation,
                                     advance_known: geometry.advance_known,
                                     item_type: ItemType::Text,

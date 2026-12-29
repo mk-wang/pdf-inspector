@@ -328,6 +328,161 @@ fn extract_items_json(
         .map(|items| format_items_json(&items))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{
+        extract_items_json, format_document_info, format_items_json, format_ocr_error_json,
+        positional_args,
+    };
+    #[cfg(all(feature = "ocr", not(target_arch = "wasm32")))]
+    use super::{format_ocr_json, process_pdf_with_ocr, OcrPdfOptions};
+    use pdf_inspector::extractor::ItemType;
+    use pdf_inspector::{BoldSource, TextItem};
+
+    #[test]
+    fn items_json_includes_position_and_underline_metadata() {
+        let items = vec![TextItem {
+            text: "A \"quoted\" item".to_string(),
+            x: 12.345,
+            y: 67.891,
+            width: 23.456,
+            height: 9.876,
+            font: "F1".to_string(),
+            font_tag: String::new(),
+            legacy_symbol_rewrite: false,
+            font_size: 10.0,
+            page: 2,
+            is_bold: false,
+            is_italic: true,
+            font_weight: Some(300),
+            bold_source: Some(BoldSource::FontName),
+            fixed_pitch: Some(true),
+            fill_color: Some([255, 128, 0]),
+            stroke_color: None,
+            render_mode: Some(3),
+            is_underline: true,
+            is_strikeout: true,
+            layout_strikeout: true,
+            rotation: 90.0,
+            advance_known: true,
+            item_type: ItemType::Text,
+            mcid: Some(7),
+            baseline_shift: 3.5,
+        }];
+
+        let json = format_items_json(&items);
+
+        assert!(json.contains(r#""text":"A \"quoted\" item""#));
+        assert!(json.contains(r#""page":2"#));
+        assert!(json.contains(r#""x":12.35"#));
+        assert!(json.contains(r#""rotation":90.00"#));
+        assert!(json.contains(r#""advance_known":true"#));
+        assert!(json.contains(r#""is_underline":true"#));
+        assert!(json.contains(r#""font_weight":300"#));
+        assert!(json.contains(r#""bold_source":"font_name""#));
+        assert!(json.contains(r#""fixed_pitch":true"#));
+        assert!(json.contains(r#""fill_color":[255,128,0]"#));
+        assert!(json.contains(r#""stroke_color":null"#));
+        assert!(json.contains(r#""render_mode":3"#));
+        assert!(json.contains(r#""baseline_shift":3.50"#));
+        assert!(json.contains(r#""item_type":"text""#));
+        assert!(json.contains(r#""mcid":7"#));
+    }
+
+    #[test]
+    fn document_info_json_names_every_entry_and_escapes_it() {
+        let result = pdf_inspector::PdfProcessResult {
+            pdf_type: pdf_inspector::PdfType::TextBased,
+            markdown: None,
+            page_count: 1,
+            processing_time_ms: 0,
+            pages_needing_ocr: Vec::new(),
+            ocr_reasons_by_page: Vec::new(),
+            title: Some("A \"quoted\" title".to_string()),
+            author: None,
+            subject: Some("Line\nbreak".to_string()),
+            keywords: None,
+            creator: Some("Writer".to_string()),
+            producer: Some("Library".to_string()),
+            creation_date: Some("D:20240115103000+01'00'".to_string()),
+            mod_date: None,
+            confidence: 1.0,
+            layout: pdf_inspector::LayoutComplexity::default(),
+            has_encoding_issues: false,
+            cmap_gaps: Vec::new(),
+        };
+        assert_eq!(
+            format_document_info(&result),
+            r#""title":"A \"quoted\" title","author":null,"subject":"Line\nbreak","keywords":null,"creator":"Writer","producer":"Library","creation_date":"D:20240115103000+01'00'","mod_date":null"#
+        );
+    }
+
+    #[test]
+    fn items_json_uses_supplied_pdf_password() {
+        let path = "tests/fixtures/encrypted-secret123.pdf";
+
+        let without_password = extract_items_json(path, None, None);
+        assert!(
+            without_password.is_err(),
+            "encrypted fixture unexpectedly extracted without a password"
+        );
+
+        let json = extract_items_json(path, None, Some("secret123"))
+            .expect("correct password should decrypt positioned text");
+        assert!(
+            json.contains("Procurement"),
+            "decrypted item JSON should contain fixture text, got {json}"
+        );
+    }
+
+    #[cfg(all(feature = "ocr", not(target_arch = "wasm32")))]
+    #[test]
+    fn ocr_json_has_a_versioned_stable_envelope() {
+        let result =
+            process_pdf_with_ocr("tests/fixtures/thermo-freon12.pdf", OcrPdfOptions::new())
+                .unwrap();
+        let json = format_ocr_json(&result);
+
+        assert!(json.starts_with(r#"{"schema_version":1,"page_count":3,"#));
+        assert!(json.contains(r#""page":1,"source":"native""#));
+        assert!(!json.contains("layout_ms"));
+    }
+
+    #[test]
+    fn options_may_precede_the_pdf_path() {
+        let args = |list: &[&str]| {
+            std::iter::once("pdf2md".to_string())
+                .chain(list.iter().map(|s| s.to_string()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            positional_args(&args(&["--json", "document.pdf"])).unwrap(),
+            vec!["document.pdf".to_string()]
+        );
+        assert_eq!(
+            positional_args(&args(&["--password", "secret", "document.pdf", "out.md"])).unwrap(),
+            vec!["document.pdf".to_string(), "out.md".to_string()]
+        );
+        assert_eq!(
+            positional_args(&args(&["document.pdf", "--select-pages", "1,3-5", "--raw"])).unwrap(),
+            vec!["document.pdf".to_string()]
+        );
+        assert_eq!(
+            positional_args(&args(&["--", "--json"])).unwrap(),
+            vec!["--json".to_string()]
+        );
+        assert!(positional_args(&args(&["--json"])).is_err());
+        assert!(positional_args(&args(&["a.pdf", "b.md", "c.md"])).is_err());
+    }
+
+    #[test]
+    fn ocr_json_errors_use_the_same_versioned_envelope() {
+        assert_eq!(
+            format_ocr_error_json("bad \"value\""),
+            r#"{"schema_version":1,"error":"bad \"value\""}"#
+        );
+    }
+}
 /// Parse a page specification like "1,3,5-10,20" into a HashSet of page numbers.
 fn parse_page_spec(spec: &str) -> Result<HashSet<u32>, String> {
     let mut pages = HashSet::new();
@@ -868,159 +1023,5 @@ fn main() {
             }
             process::exit(1);
         }
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::{
-        extract_items_json, format_document_info, format_items_json, format_ocr_error_json,
-        positional_args,
-    };
-    #[cfg(all(feature = "ocr", not(target_arch = "wasm32")))]
-    use super::{format_ocr_json, process_pdf_with_ocr, OcrPdfOptions};
-    use pdf_inspector::extractor::ItemType;
-    use pdf_inspector::{BoldSource, TextItem};
-
-    #[test]
-    fn items_json_includes_position_and_underline_metadata() {
-        let items = vec![TextItem {
-            text: "A \"quoted\" item".to_string(),
-            x: 12.345,
-            y: 67.891,
-            width: 23.456,
-            height: 9.876,
-            font: "F1".to_string(),
-            font_tag: String::new(),
-            legacy_symbol_rewrite: false,
-            font_size: 10.0,
-            page: 2,
-            is_bold: false,
-            is_italic: true,
-            font_weight: Some(300),
-            bold_source: Some(BoldSource::FontName),
-            fixed_pitch: Some(true),
-            fill_color: Some([255, 128, 0]),
-            stroke_color: None,
-            render_mode: Some(3),
-            is_underline: true,
-            is_strikeout: true,
-            rotation: 90.0,
-            advance_known: true,
-            item_type: ItemType::Text,
-            mcid: Some(7),
-            baseline_shift: 3.5,
-        }];
-
-        let json = format_items_json(&items);
-
-        assert!(json.contains(r#""text":"A \"quoted\" item""#));
-        assert!(json.contains(r#""page":2"#));
-        assert!(json.contains(r#""x":12.35"#));
-        assert!(json.contains(r#""rotation":90.00"#));
-        assert!(json.contains(r#""advance_known":true"#));
-        assert!(json.contains(r#""is_underline":true"#));
-        assert!(json.contains(r#""font_weight":300"#));
-        assert!(json.contains(r#""bold_source":"font_name""#));
-        assert!(json.contains(r#""fixed_pitch":true"#));
-        assert!(json.contains(r#""fill_color":[255,128,0]"#));
-        assert!(json.contains(r#""stroke_color":null"#));
-        assert!(json.contains(r#""render_mode":3"#));
-        assert!(json.contains(r#""baseline_shift":3.50"#));
-        assert!(json.contains(r#""item_type":"text""#));
-        assert!(json.contains(r#""mcid":7"#));
-    }
-
-    #[test]
-    fn document_info_json_names_every_entry_and_escapes_it() {
-        let result = pdf_inspector::PdfProcessResult {
-            pdf_type: pdf_inspector::PdfType::TextBased,
-            markdown: None,
-            page_count: 1,
-            processing_time_ms: 0,
-            pages_needing_ocr: Vec::new(),
-            ocr_reasons_by_page: Vec::new(),
-            title: Some("A \"quoted\" title".to_string()),
-            author: None,
-            subject: Some("Line\nbreak".to_string()),
-            keywords: None,
-            creator: Some("Writer".to_string()),
-            producer: Some("Library".to_string()),
-            creation_date: Some("D:20240115103000+01'00'".to_string()),
-            mod_date: None,
-            confidence: 1.0,
-            layout: pdf_inspector::LayoutComplexity::default(),
-            has_encoding_issues: false,
-            cmap_gaps: Vec::new(),
-        };
-        assert_eq!(
-            format_document_info(&result),
-            r#""title":"A \"quoted\" title","author":null,"subject":"Line\nbreak","keywords":null,"creator":"Writer","producer":"Library","creation_date":"D:20240115103000+01'00'","mod_date":null"#
-        );
-    }
-
-    #[test]
-    fn items_json_uses_supplied_pdf_password() {
-        let path = "tests/fixtures/encrypted-secret123.pdf";
-
-        let without_password = extract_items_json(path, None, None);
-        assert!(
-            without_password.is_err(),
-            "encrypted fixture unexpectedly extracted without a password"
-        );
-
-        let json = extract_items_json(path, None, Some("secret123"))
-            .expect("correct password should decrypt positioned text");
-        assert!(
-            json.contains("Procurement"),
-            "decrypted item JSON should contain fixture text, got {json}"
-        );
-    }
-
-    #[cfg(all(feature = "ocr", not(target_arch = "wasm32")))]
-    #[test]
-    fn ocr_json_has_a_versioned_stable_envelope() {
-        let result =
-            process_pdf_with_ocr("tests/fixtures/thermo-freon12.pdf", OcrPdfOptions::new())
-                .unwrap();
-        let json = format_ocr_json(&result);
-
-        assert!(json.starts_with(r#"{"schema_version":1,"page_count":3,"#));
-        assert!(json.contains(r#""page":1,"source":"native""#));
-        assert!(!json.contains("layout_ms"));
-    }
-
-    #[test]
-    fn options_may_precede_the_pdf_path() {
-        let args = |list: &[&str]| {
-            std::iter::once("pdf2md".to_string())
-                .chain(list.iter().map(|s| s.to_string()))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            positional_args(&args(&["--json", "document.pdf"])).unwrap(),
-            vec!["document.pdf".to_string()]
-        );
-        assert_eq!(
-            positional_args(&args(&["--password", "secret", "document.pdf", "out.md"])).unwrap(),
-            vec!["document.pdf".to_string(), "out.md".to_string()]
-        );
-        assert_eq!(
-            positional_args(&args(&["document.pdf", "--select-pages", "1,3-5", "--raw"])).unwrap(),
-            vec!["document.pdf".to_string()]
-        );
-        assert_eq!(
-            positional_args(&args(&["--", "--json"])).unwrap(),
-            vec!["--json".to_string()]
-        );
-        assert!(positional_args(&args(&["--json"])).is_err());
-        assert!(positional_args(&args(&["a.pdf", "b.md", "c.md"])).is_err());
-    }
-
-    #[test]
-    fn ocr_json_errors_use_the_same_versioned_envelope() {
-        assert_eq!(
-            format_ocr_error_json("bad \"value\""),
-            r#"{"schema_version":1,"error":"bad \"value\""}"#
-        );
     }
 }
